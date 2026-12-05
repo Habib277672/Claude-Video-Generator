@@ -36,6 +36,28 @@ const primaryClass =
   "w-full cursor-pointer rounded-[10px] bg-accent px-4 py-3 text-[15px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 const cardClass = "mb-4 rounded-[14px] border border-line bg-card p-5";
 
+async function readResponse(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return parsed !== null && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    if (res.status === 413) {
+      return {
+        error:
+          "Request rejected (413): the payload is too large for this host's limit.",
+      };
+    }
+    return {
+      error:
+        text.slice(0, 200) || `Request failed (${res.status} ${res.statusText})`,
+    };
+  }
+}
+
 export default function ReelToMp4() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const projectIdRef = useRef<string | null>(null);
@@ -79,13 +101,20 @@ export default function ReelToMp4() {
     setDurationInfo("Detecting length…");
     try {
       const res = await fetch(`/api/duration/${id}`, { cache: "no-store" });
-      const data = await res.json();
+      const data = await readResponse(res);
       if (projectIdRef.current !== id) return;
-      if (res.ok && typeof data.duration === "number" && data.duration > 0.5) {
-        const value = String(data.duration);
+      const durationValue = data.duration;
+      if (
+        res.ok &&
+        typeof durationValue === "number" &&
+        durationValue > 0.5
+      ) {
+        const value = String(durationValue);
         durationRef.current = value;
         setDuration(value);
-        setDurationInfo(`Auto-detected length: ${data.duration.toFixed(2)}s.`);
+        setDurationInfo(
+          `Auto-detected length: ${durationValue.toFixed(2)}s.`,
+        );
       } else {
         setDurationInfo("Could not auto-detect length.");
       }
@@ -122,13 +151,15 @@ export default function ReelToMp4() {
 
       try {
         const res = await fetch("/api/upload", { method: "POST", body: form });
-        const data = await res.json();
+        const data = await readResponse(res);
         if (!res.ok) {
           throw new Error(
-            typeof data.error === "string" ? data.error : "Upload failed",
+            typeof data.error === "string"
+              ? data.error
+              : `Upload failed (${res.status})`,
           );
         }
-        const result = data as UploadResult;
+        const result = data as unknown as UploadResult;
         projectIdRef.current = result.id;
         setProject(result);
         setEntry(result.entry);
@@ -195,10 +226,12 @@ export default function ReelToMp4() {
       pollRef.current = setInterval(async () => {
         try {
           const res = await fetch(`/api/job/${id}`, { cache: "no-store" });
-          const data = await res.json();
+          const data = await readResponse(res);
           if (!res.ok) {
             throw new Error(
-              typeof data.error === "string" ? data.error : "Unknown job",
+              typeof data.error === "string"
+                ? data.error
+                : `Unknown job (${res.status})`,
             );
           }
           setProgress(typeof data.percent === "number" ? data.percent : 0);
@@ -213,10 +246,12 @@ export default function ReelToMp4() {
               typeof data.error === "string" ? data.error : "Conversion failed",
             );
           }
-        } catch {
+        } catch (error) {
           stopPolling();
           setStatus("error");
-          setJobError("Lost connection to the app.");
+          setJobError(
+            error instanceof Error ? error.message : "Lost connection to the app.",
+          );
         }
       }, 500);
     },
@@ -257,17 +292,20 @@ export default function ReelToMp4() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
+      const data = await readResponse(res);
       if (!res.ok) {
         throw new Error(
-          typeof data.error === "string" ? data.error : "Conversion failed",
+          typeof data.error === "string"
+            ? data.error
+            : `Conversion failed (${res.status})`,
         );
       }
-      if (typeof data.jobId !== "string" || !data.jobId) {
+      const id = data.jobId;
+      if (typeof id !== "string" || !id) {
         throw new Error("Conversion failed");
       }
-      setJobId(data.jobId);
-      pollJob(data.jobId);
+      setJobId(id);
+      pollJob(id);
     } catch (error) {
       setStatus("error");
       setJobError(

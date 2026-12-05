@@ -3,10 +3,13 @@
   "version": "2.0.0",
   "private": true,
   "description": "Turn an HTML motion-graphics zip into an MP4",
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "next dev",
     "build": "next build",
-    "start": "next start -p 3000",
+    "start": "next start",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

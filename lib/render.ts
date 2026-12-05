@@ -59,13 +59,18 @@ export async function launchBrowser(options: {
   width: number;
   height: number;
 }): Promise<Browser> {
+  const args = [
+    "--autoplay-policy=no-user-gesture-required",
+    "--hide-scrollbars",
+    `--window-size=${options.width},${options.height}`,
+  ];
+  if (process.env.PUPPETEER_NO_SANDBOX === "1") {
+    args.push("--no-sandbox", "--disable-setuid-sandbox");
+  }
+
   const launchOptions = {
     executablePath: process.env.CHROME_PATH || undefined,
-    args: [
-      "--autoplay-policy=no-user-gesture-required",
-      "--hide-scrollbars",
-      `--window-size=${options.width},${options.height}`,
-    ],
+    args,
     defaultViewport: {
       width: options.width,
       height: options.height,
